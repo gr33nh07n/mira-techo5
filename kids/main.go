@@ -53,8 +53,8 @@ func (s *display) close(ctx context.Context) error {
 		err = errors.Join(err, s.d.ReleaseAwake(ctx, s.awake))
 		s.awake = ""
 	}
-	_, _ = s.d.CancelSpeech(ctx)
-	return errors.Join(err, s.d.SetScene(ctx, api.OnPage, idle()))
+	_, cancelErr := s.d.CancelSpeech(ctx)
+	return errors.Join(err, cancelErr, s.d.SetScene(ctx, api.OnPage, idle()))
 }
 
 func (s *display) show(ctx context.Context, turn string, p page, say string) error {
@@ -75,7 +75,9 @@ func (s *display) show(ctx context.Context, turn string, p page, say string) err
 	}
 	s.turn, s.current = turn, p
 	s.expires, s.retry = time.After(idleTimeout), nil
-	_, _ = s.d.CancelSpeech(ctx)
+	if _, err := s.d.CancelSpeech(ctx); err != nil {
+		return err
+	}
 	if say != "" {
 		if _, err := s.d.Speak(ctx, say); err != nil {
 			return err

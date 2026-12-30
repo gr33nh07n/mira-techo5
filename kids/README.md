@@ -7,9 +7,14 @@ This branch adds an independent English activity agent to Home Assistant and a n
 | Say | What happens |
 | --- | --- |
 | “Alexa, let's play a quiz.” | Answer five questions. Pick an answer by name, number, letter or touch. |
+| “Alexa, play a Pokémon quiz.” | Play five Who am I? riddles. Say a name or answer by number, letter or touch. |
 | “Alexa, let's play a game.” | Play five rounds of Guess the Animal. |
 | “Alexa, tell me a story about a dragon.” | Hear a short story and read it on screen. |
 | “Alexa, tell me a story.” | Answer with one or two ideas, such as “unicorns and trolls”. You can also tap a suggestion. |
+
+Tap **Quiz** on the clock menu or in Mira Kids. Choose **Quick quiz** or **Pokémon**. A spoken request for a quiz still starts the general quiz directly. Say **Clue** for the Pokédex number and a hint. Choose **Play again** to stay in the same quiz.
+
+The offline Pokémon bank covers National Pokédex numbers 1–200 plus Blissey, Cosmoem, Wailord and Ninjask. The riddles use the standard forms and current types. Names, types and stats were checked against [PokéAPI data](https://github.com/PokeAPI/pokeapi/tree/master/data/v2/csv). The quiz needs no API access.
 
 Say **Menu**, **Clue**, **Skip**, **Repeat** or **Stop** when available. Use **Back** to return from a clue. After a story, choose **Another** or **New topic**. If the microphone is no longer listening, use the wake word again. A tap can start narration. The next voice turn may need the wake word.
 
@@ -68,7 +73,7 @@ go tool mkcatalog -entry "$OUT/entry.json" -manifest kids/addon.json
 
 ## Verify, update and recover
 
-1. Try all four phrases above. Check voice and touch, a clue, a topic outside the catalogue, the restored turn style and a normal time request. Tap **Stop** partway through a spoken story. Repeat after tapping a topic and after pressing **Repeat**. Confirm that the words stop as well as the page closing. Check the review action as the owner. Ordinary time requests should be absent from the activity database.
+1. Try all five phrases above. Check voice and touch, a clue, a topic outside the catalogue, the restored turn style and a normal time request. Tap **Stop** partway through a spoken story. Repeat after tapping a topic and after pressing **Repeat**. Confirm that the words stop as well as the page closing. Check the review action as the owner. Ordinary time requests should be absent from the activity database.
 2. Space independent launches. The firmware accepts three quick screen holds and replenishes one every ten seconds. Use **Menu** to change games without a new hold. Page changes are paced. A failed tap can be tried again after five seconds. **Stop** stays available locally.
 3. For an add-on update, retain the original private entry URL and public pairing value. Build a reviewed newer version. Temporarily serve the files at that same URL. Use **Check its entry for an update** on the installed row. Verify the offer and wait for the device trial to finish. Check the installed version and running state. Close setup and the temporary service. Update the Home Assistant component separately after a backup.
 4. To roll back, exit the activity. Restore the original assistant selection first. If recovery could not reach the Show, check **Turn screen** and restore the previous choice manually. Verify an ordinary request. Disable the dedicated pipeline and integration when unused. Stop the add-on from the Show setup page. To revert code, restore only the saved component files and restart Core after validation. Keep current settings, data and signing keys. A failed device trial can roll back automatically.

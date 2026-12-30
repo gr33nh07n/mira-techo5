@@ -5,10 +5,16 @@ import re
 import unicodedata
 from dataclasses import dataclass, replace
 
-from .content import ANIMALS, HEROES, PLACES, QUIZ, TALES, Question
+from .content import ANIMALS, HEROES, PLACES, POKEMON, QUIZ, TALES, Question
 
 ROUNDS = 5
-NAMES = {"quiz": "Quick quiz", "game": "Guess the animal", "story": "Story time"}
+BANKS = {"quiz": QUIZ, "game": ANIMALS, "pokemon": POKEMON}
+NAMES = {
+    "pokemon": "Pokémon • Who am I?",
+    "quiz": "Quick quiz",
+    "game": "Guess the animal",
+    "story": "Story time",
+}
 PICKS = {
     "a": 0,
     "one": 0,
@@ -96,6 +102,14 @@ def start(text: str) -> tuple[str, str] | None:
     text = re.sub(r"^(?:lets|let us|i want to|id like to) ", "", text)
     if text in ("mira kids", "open mira kids", "start mira kids"):
         return "menu", ""
+    if text in ("choose a quiz", "quiz menu", "quizzes"):
+        return "quizzes", ""
+    if re.fullmatch(
+        r"(?:(?:play|start|do|have|give me) )?(?:a |the |another )?"
+        r"(?:pok[eé]mon(?: quiz| trivia| riddles| who am i)?|quiz (?:about|on) pok[eé]mon)",
+        text,
+    ):
+        return "pokemon", ""
     if story_request := re.fullmatch(
         r"(?:(?:tell|read|make up|give|have|create)(?: me| us)? )?"
         r"(?:a |the |another |one more )?(?:bedtime )?(?:story|storytime|stories)"
@@ -147,6 +161,7 @@ class Activity:
     themes: tuple[str, ...] = ()
     tale: int = -1
     clue: bool = False
+    reveal: str = ""
 
 
 @dataclass(frozen=True)
@@ -164,12 +179,14 @@ class Turn:
         assert self.state
         return {
             "title": self.title,
+            "art": self.state.reveal
+            or (f"story{self.state.tale}" if self.state.tale >= 0 else "story8"),
             "detail": self.detail,
             "body": self.body,
             "choices": self.state.choices,
             "nav": self.nav,
             "progress": min(1, (ROUNDS - len(self.state.rounds) + 1) / ROUNDS)
-            if self.state.mode in ("game", "quiz")
+            if self.state.mode in BANKS
             else 0,
         }
 
@@ -283,7 +300,17 @@ def launch(mode: str, context="") -> Turn:
         return menu()
     if mode == "story":
         return story(topic(context)) if context else ask_topic()
-    bank = QUIZ if mode == "quiz" else ANIMALS
+    if mode == "quizzes":
+        return Turn(
+            Activity("quizzes", choices=("Quick quiz", "Pokémon")),
+            "Choose a quiz",
+            "Five questions",
+            "Which quiz shall we play?",
+            ("back",),
+            "Would you like a quick quiz or Pokémon?",
+            "menu",
+        )
+    bank = BANKS[mode]
     return question(Activity(mode, rounds=tuple(random.sample(bank, ROUNDS))))
 
 
@@ -298,6 +325,16 @@ def picked(s: Activity, text: str) -> int | None:
         return idx if idx < len(s.choices) else None
     text = re.sub(r"^(?:a |the |an )", "", text)
     text = NUMBERS.get(text, text)
+    if s.mode == "pokemon":
+        text = {
+            "mister mime": "mr mime",
+            "far fetched": "farfetchd",
+            "farfetched": "farfetchd",
+            "female nidoran": "nidoran female",
+            "male nidoran": "nidoran male",
+            "nidoran f": "nidoran female",
+            "nidoran m": "nidoran male",
+        }.get(text, text)
     for i, choice in enumerate(s.choices):
         if text == words(choice).removeprefix("the "):
             return i
@@ -364,7 +401,7 @@ def advance(last: Turn | None, raw: str, *, tap=False) -> Turn | None:
         return replace(last, reason="repeat")
     if text in ("back", "go back", "previous"):
         if s.clue:
-            return question(replace(s, clue=False))
+            return question(replace(s, clue=False, reveal=""))
         return ask_topic() if s.tale >= 0 else menu()
     if tap:
         index = (
@@ -374,8 +411,12 @@ def advance(last: Turn | None, raw: str, *, tap=False) -> Turn | None:
         )
     else:
         index = picked(s, text)
+    if s.mode == "menu" and intent:
+        return launch(*intent)
     if s.mode == "menu" and index is not None:
-        return launch(("quiz", "game", "story")[index])
+        return launch(("quizzes", "game", "story")[index])
+    if s.mode == "quizzes" and index is not None:
+        return launch(("quiz", "pokemon")[index])
     if s.mode == "story":
         if s.tale >= 0:
             if index == 0 or text in (
@@ -408,7 +449,7 @@ def advance(last: Turn | None, raw: str, *, tap=False) -> Turn | None:
             "give me a hint",
             "help",
         ):
-            return question(replace(s, clue=True), reason="clue")
+            return question(replace(s, clue=True, reveal=""), reason="clue")
         if index is not None or text in (
             "skip",
             "next",
@@ -420,6 +461,8 @@ def advance(last: Turn | None, raw: str, *, tap=False) -> Turn | None:
             q = s.rounds[0]
             correct = index is not None and s.choices[index] == q.answer
             feedback = "Correct!" if correct else f"It was {q.answer}."
+            if correct and s.mode == "pokemon":
+                feedback = f"Yes, {q.answer}!"
             reason = "correct" if correct else "skip" if index is None else "incorrect"
             return question(
                 replace(
@@ -428,17 +471,22 @@ def advance(last: Turn | None, raw: str, *, tap=False) -> Turn | None:
                     choices=(),
                     clue=False,
                     score=s.score + correct,
+                    reveal=q.answer if s.mode == "game" else "star" if correct else "",
                 ),
                 feedback,
                 reason,
             )
-    elif index == 0 or text in (
-        "yes",
-        "again",
-        "another",
-        "play again",
-        "yes please",
-        "one more",
+    elif s.mode in BANKS and (
+        index == 0
+        or text
+        in (
+            "yes",
+            "again",
+            "another",
+            "play again",
+            "yes please",
+            "one more",
+        )
     ):
         return launch(s.mode)
     elif index == 1:
@@ -446,7 +494,8 @@ def advance(last: Turn | None, raw: str, *, tap=False) -> Turn | None:
     return replace(
         last,
         detail="Try one of the choices",
-        speech="Choose an answer or say stop. " + last.body,
+        speech="Choose an answer or say stop. "
+        + (question(s).speech if s.rounds else last.body),
         reason="retry",
         listen=True,
     )

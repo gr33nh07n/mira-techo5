@@ -205,7 +205,9 @@ class Agent(unittest.IsolatedAsyncioTestCase):
 
     def set_style(self, value):
         self.h.states.async_set(
-            self.style.entity_id, value, {"options": ["Orb", "Cue light", "Wave"]}
+            self.style.entity_id,
+            value,
+            {"options": ["Orb", "Cue light", "Wave", "Rainbow"]},
         )
 
     def set_speaker(self):
@@ -871,6 +873,103 @@ class Agent(unittest.IsolatedAsyncioTestCase):
         await self.h.async_block_till_done()
         self.assertEqual(self.styles, ["Cue light", "Orb"])
         self.assertFalse(self.agent.cue.pending)
+
+    # clock race
+    async def clock_race(self, phase, phrase):
+        self.h.states.async_set(SAT, "idle")
+        self.agent.guard_until = float("inf")
+        orig = screen._send
+        calls = 0
+        req = Context()
+
+        async def send(hass, target, name, args):
+            nonlocal calls
+            calls += 1
+            if calls == phase:
+                self.h.states.async_set(SAT, "listening", context=req)
+                self.h.states.async_set(SAT, "processing", context=req)
+                await asyncio.sleep(0)
+            return await orig(hass, target, name, args)
+
+        with patch.object(screen, "_send", side_effect=send):
+            await self.tap("game", addon="cloud-club", name="play")
+        self.assertEqual(bool(self.agent.turn), phase == 3)
+        await self.speak(phrase, context=req)
+        if phrase == "stop":
+            self.assertFalse(self.agent.turn)
+        else:
+            self.assertEqual(self.agent.last.state.mode, "quiz")
+
+    async def test_clock_idle_voice(self):
+        await self.clock_race(1, "quiz")
+
+    async def test_clock_before_send(self):
+        await self.clock_race(2, "quiz")
+
+    async def test_clock_during_send(self):
+        await self.clock_race(3, "stop")
+
+    async def test_cloud_quiz_chooser(self):
+        self.h.states.async_set(SAT, "idle")
+        await self.tap("quiz", addon="cloud-club", name="play")
+        self.assertEqual(self.agent.last.state.mode, "quizzes")
+        await self.tap("pick1")
+        self.assertEqual(self.agent.last.state.mode, "pokemon")
+        await self.tap("clue")
+        self.assertTrue(self.agent.last.state.clue)
+        await self.tap("stop")
+        self.assertFalse(self.agent.turn)
+
+    async def test_pokemon_voice(self):
+        await self.speak("let's play a pokemon quiz")
+        self.assertEqual(self.agent.last.state.mode, "pokemon")
+        await self.speak(self.agent.last.state.rounds[0].answer)
+        self.assertEqual(self.agent.last.state.score, 1)
+        await self.speak("stop")
+        self.assertFalse(self.agent.turn)
+
+    async def test_cloud_club(self):
+        self.h.states.async_set(SAT, "idle")
+        self.set_style("Rainbow")
+        for invalid in (
+            {"device_id": "unknown"},
+            {"name": "other"},
+            {"action": "turn on light"},
+        ):
+            data = {
+                "device_id": DEVICE,
+                "addon": "cloud-club",
+                "name": "play",
+                "action": "game",
+            }
+            self.h.bus.async_fire("esphome.techo5_addon", data | invalid)
+            await self.h.async_block_till_done()
+            self.assertFalse(self.agent.turn)
+        await self.tap("game", addon="cloud-club", name="play")
+        self.assertEqual(self.agent.last.state.mode, "game")
+        self.assertEqual(journal.display_claim(self.store, "fake-style"), "Rainbow")
+        await self.tap("story", addon="cloud-club", name="play")
+        self.assertEqual(self.agent.last.state.mode, "game")
+        await self.tap("stop")
+        self.assertEqual(self.styles, ["Cue light", "Rainbow"])
+
+    async def test_restore_rainbow(self):
+        journal.display_claim(self.store, "fake-style", "Rainbow")
+        self.set_style("Cue light")
+        await self.agent.async_will_remove_from_hass()
+        self.agent = MiraKids(self.entry)
+        self.agent.hass = self.h
+        self.agent.entity_id = "conversation.mira_kids"
+        await self.agent.async_added_to_hass()
+        self.assertEqual(self.styles, ["Rainbow"])
+
+    async def test_rainbow_manual_override(self):
+        self.set_style("Rainbow")
+        await self.speak("play a quiz")
+        self.set_style("Orb")
+        await self.h.async_block_till_done()
+        await self.speak("stop")
+        self.assertEqual(self.styles, ["Cue light"])
 
     async def test_override_during_reconnect(self):
         await self.speak("play a quiz")

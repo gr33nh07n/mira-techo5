@@ -49,7 +49,7 @@ func (f *fake) Fire(_ context.Context, name string, args map[string]string) erro
 	return f.err("event")
 }
 func (f *fake) Speak(context.Context, string) (int, error) { f.says++; return 1, f.err("say") }
-func (f *fake) CancelSpeech(context.Context) (int, error)  { return 0, nil }
+func (f *fake) CancelSpeech(context.Context) (int, error)  { return 0, f.err("cancel") }
 
 const first = "11111111111111111111111111111111"
 const next = "22222222222222222222222222222222"
@@ -211,5 +211,16 @@ func TestOnlyPairedContent(t *testing.T) {
 	send(t, &s, api.CommandEvent{Command: "finish", Args: map[string]any{"turn": "active"}}, true)
 	if s.turn != "" {
 		t.Fatal("recovery close failed")
+	}
+}
+
+func TestSpeechCancelFailure(t *testing.T) {
+	f := &fake{fail: "cancel"}
+	s := display{d: f}
+	if s.show(t.Context(), "0123456789abcdef", page{Title: "Test", Body: "Question"}, "hello") == nil || f.says != 0 || s.awake == "" {
+		t.Fatal("cancel must prevent replacement")
+	}
+	if s.close(t.Context()) == nil || s.awake != "" || f.closes != 1 {
+		t.Fatal("must release and report cancellation")
 	}
 }

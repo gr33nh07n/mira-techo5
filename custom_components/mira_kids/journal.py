@@ -81,17 +81,28 @@ def review(folder: Path, before: int = 0, limit: int = 30):
     }
 
 
-def display_claim(folder: Path, selector: str, pending: bool | None = None) -> bool:
-    """Remember a temporary Orb override separately from all transcript queries."""
+def display_claim(
+    folder: Path, selector: str, pending: str | bool | None = None
+) -> str | None:
+    """Retain the old claim table for rollback. Legacy claims always used Orb."""
     if pending is None and not (folder / "sessions.sqlite").exists():
-        return False
+        return None
     with _open(folder) as db:
         db.execute("CREATE TABLE IF NOT EXISTS display (selector TEXT PRIMARY KEY)")
-        if pending is True:
-            db.execute("INSERT OR IGNORE INTO display VALUES (?)", (selector,))
-        elif pending is False:
+        db.execute("CREATE TABLE IF NOT EXISTS rainbow (selector TEXT PRIMARY KEY)")
+        if pending is False:
             db.execute("DELETE FROM display WHERE selector=?", (selector,))
-        return (
-            db.execute("SELECT 1 FROM display WHERE selector=?", (selector,)).fetchone()
-            is not None
-        )
+            db.execute("DELETE FROM rainbow WHERE selector=?", (selector,))
+        elif pending:
+            added = db.execute("INSERT OR IGNORE INTO display VALUES (?)", (selector,))
+            if added.rowcount:
+                db.execute("DELETE FROM rainbow WHERE selector=?", (selector,))
+                if pending == "Rainbow":
+                    db.execute("INSERT INTO rainbow VALUES (?)", (selector,))
+        row = db.execute(
+            "SELECT rainbow.selector FROM display LEFT JOIN rainbow USING(selector) WHERE display.selector=?",
+            (selector,),
+        ).fetchone()
+        if row:
+            return "Rainbow" if row[0] else "Orb"
+        return None

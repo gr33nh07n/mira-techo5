@@ -1,6 +1,7 @@
 package main
 
 import (
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 // Home Assistant supplies only curated copy. Tap values are fixed identifiers,
 // never the displayed words or text from a microphone.
 type page struct {
+	Art      string
 	Title    string
 	Detail   string
 	Body     string
@@ -67,6 +69,23 @@ func words(s, size, align string, bold bool, lines int) api.Block {
 	return api.Block{Type: api.BlockText, Text: s, Size: size, Align: align, Bold: bold, MaxLines: lines}
 }
 
+//go:embed art/*.jpg
+var illustrations embed.FS
+
+// All names resolve to packaged artwork. Never turn received text into a path.
+func artwork(id string) []byte {
+	names := []string{"Elephant", "Zebra", "Octopus", "Penguin", "Giraffe", "Kangaroo", "Spider", "Beaver", "Panda", "Butterfly", "Hedgehog", "Bat", "Snail", "Reindeer", "Dolphin", "star"}
+	if n := slices.Index(names, id); n >= 0 {
+		b, _ := illustrations.ReadFile(fmt.Sprintf("art/animal%d.jpg", n))
+		return b
+	}
+	if len(id) == 6 && strings.HasPrefix(id, "story") && id[5] >= '0' && id[5] <= '8' {
+		b, _ := illustrations.ReadFile("art/" + id + ".jpg")
+		return b
+	}
+	return nil
+}
+
 func (p page) scene(turn string) api.Block {
 	title := words(p.Title, api.SizeBody, "start", true, 1)
 	title.Weight = 1
@@ -86,6 +105,15 @@ func (p page) scene(turn string) api.Block {
 	if size == api.SizeBody {
 		body.Align = "start"
 		body.Bold = false
+	}
+	if b := artwork(p.Art); len(b) > 0 {
+		pic := api.ImageData(b)
+		if !strings.HasPrefix(p.Art, "story") && p.Art != "star" {
+			pic = api.Column(pic, words("Last: "+p.Art, api.SizeSmall, "center", false, 2))
+		}
+		pic.Weight = 1
+		body.Weight = 4
+		body = api.Row(body, pic)
 	}
 	blocks := []api.Block{header, rule, space, body, space}
 	icons := map[string]string{"repeat": "mdi:volume-high", "clue": "mdi:lightbulb-outline", "menu": "mdi:view-grid", "stop": "mdi:stop", "skip": "mdi:skip-next", "back": "mdi:arrow-left"}

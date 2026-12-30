@@ -27,7 +27,7 @@ class TurnCue:
         self.hass = owner.hass
         self.target = owner.target
         self.ident = None
-        self.pending = False
+        self.pending = None
         self.overridden = False
         self.uncertain_until = 0.0
         self.retry = None
@@ -120,7 +120,7 @@ class TurnCue:
             self.uncertain_until = 0.0
         elif (
             not self.uncertain_until
-            or new.state != ORB
+            or new.state != self.pending
             or (old and not old.attributes.get("restored") and old.state == CUE)
         ):
             # Respect an intervening manual change, including a different
@@ -167,11 +167,15 @@ class TurnCue:
         if not self.ident or self.pending:
             return
         state = self._state()
-        if not state or state.state != ORB or CUE not in state.attributes["options"]:
+        if (
+            not state
+            or state.state not in (ORB, "Rainbow")
+            or CUE not in state.attributes["options"]
+        ):
             return
         self.overridden = False
         self.retry_delay = RETRY
-        await self._claim(True)
+        await self._claim(state.state)
         if self._state() is not state:
             await self._claim(False)
             return
@@ -189,12 +193,15 @@ class TurnCue:
                 if not state:
                     return
                 # A timeout can precede the actual state change. Wait for
-                # the late Cue before relinquishing a still-Orb selector.
-                if state.state == ORB and self.hass.loop.time() < self.uncertain_until:
+                # the late Cue before relinquishing the original selection.
+                if (
+                    state.state == self.pending
+                    and self.hass.loop.time() < self.uncertain_until
+                ):
                     return
                 if state.state == CUE:
                     self.uncertain_until = 0.0
-                    if not await self._select(state, ORB):
+                    if not await self._select(state, self.pending):
                         return
             await self._claim(False)
         except (OSError, sqlite3.Error, HomeAssistantError, ValueError):

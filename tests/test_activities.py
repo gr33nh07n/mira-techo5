@@ -38,11 +38,89 @@ class Activities(unittest.TestCase):
         ):
             self.assertIsNone(a.advance(None, cmd))
         menu = a.menu()
-        for i, m in enumerate(("quiz", "game", "story")):
+        for i, m in enumerate(("quizzes", "game", "story")):
             self.assertEqual(a.advance(menu, f"pick{i}", tap=True).state.mode, m)
 
+    def test_pokemon(self):
+        for phrase in (
+            "Alexa, let's play a Pokémon quiz!",
+            "Play a quiz about Pokemon",
+            "Start the Pokémon trivia",
+            "Pokémon",
+        ):
+            t = a.advance(None, phrase)
+            self.assertEqual(t.state.mode, "pokemon")
+            self.assertEqual(t.reason, "question")
+        for phrase in ("play a pokemon quiz and turn on lights", "play pokemon music"):
+            self.assertIsNone(a.advance(None, phrase))
+            self.assertEqual(a.advance(t, phrase).reason, "retry")
+        self.assertEqual(a.advance(a.menu(), "a quiz").state.mode, "quiz")
+        chooser = a.advance(a.menu(), "pick0", tap=True)
+        self.assertEqual(a.advance(chooser, "pick0", tap=True).state.mode, "quiz")
+        self.assertEqual(a.advance(chooser, "back", tap=True).state.mode, "menu")
+        self.assertEqual(a.advance(chooser, "yes").reason, "retry")
+        for tap in (True, False):
+            t = a.advance(chooser, "pick1" if tap else "pokemon", tap=tap)
+            for step in range(5):
+                self.assertEqual(t.page()["progress"], (step + 1) / 5)
+                q = t.state.rounds[0]
+                self.assertIn(q, a.POKEMON)
+                retry = a.advance(a.advance(t, "not sure"), "repeat")
+                self.assertEqual(retry.state, t.state)
+                for label in t.state.choices:
+                    self.assertIn(label, retry.speech)
+                self.assertEqual(a.advance(t, "repeat", tap=tap).body, q.prompt)
+                self.assertEqual(a.advance(t, "clue", tap=tap).body, q.clue)
+                self.assertFalse(a.advance(t, "stop", tap=tap).state)
+                self.assertFalse(a.advance(t, "timeout", tap=True).state)
+                idx = t.state.choices.index(q.answer)
+                t = a.advance(t, f"pick{idx}" if tap else q.answer, tap=tap)
+            self.assertEqual(t.state.score, 5)
+            self.assertEqual(
+                a.advance(t, "pick0" if tap else "play again", tap=tap).state.mode,
+                "pokemon",
+            )
+            self.assertEqual(
+                a.advance(t, "pick1" if tap else "menu", tap=tap).state.mode, "menu"
+            )
+
+    def test_pokedex(self):
+        self.assertEqual(len(a.POKEMON), 204)
+        self.assertEqual(len({q.answer for q in a.POKEMON}), 204)
+        for dex, q in zip([*range(1, 201), 242, 790, 321, 291], a.POKEMON, strict=True):
+            self.assertTrue(q.clue.startswith(f"I'm number {dex}."))
+            self.assertNotIn(q.answer[0], [s[0] for s in q.other])
+            t = a.question(a.Activity("pokemon", rounds=(q,)))
+            self.assertEqual(a.advance(t, q.answer).reason, "correct")
+            self.assertEqual(a.advance(t, q.other[1]).reason, "incorrect")
+            self.assertIn(q.answer, a.advance(t, "skip").speech)
+        for i, name in [
+            (1, "Bulbasaur"),
+            (25, "Pikachu"),
+            (133, "Eevee"),
+            (151, "Mew"),
+            (200, "Misdreavus"),
+            (201, "Blissey"),
+            (202, "Cosmoem"),
+            (203, "Wailord"),
+            (204, "Ninjask"),
+        ]:
+            self.assertEqual(a.POKEMON[i - 1].answer, name)
+        for i, alias in [
+            (29, "female Nidoran"),
+            (32, "male Nidoran"),
+            (83, "far fetched"),
+            (122, "Mister Mime"),
+        ]:
+            self.assertEqual(
+                a.advance(
+                    a.question(a.Activity("pokemon", rounds=(a.POKEMON[i - 1],))), alias
+                ).reason,
+                "correct",
+            )
+
     def test_quiz_and_riddles(self):
-        for mode in ("quiz", "game"):
+        for mode in ("quiz", "game", "pokemon"):
             t = a.launch(mode)
             self.assertEqual(len(set(t.state.rounds)), a.ROUNDS)
             for i in range(a.ROUNDS):
@@ -138,7 +216,7 @@ class Activities(unittest.TestCase):
             "x" * 800,
             "🛸",
         ):
-            for mode in ("menu", "story", "quiz", "game"):
+            for mode in ("menu", "story", "quiz", "game", "pokemon", "quizzes"):
                 t = a.advance(a.launch(mode), raw)
                 self.assertIsNotNone(t)
                 self.assertNotIn(raw, str(t.page()))
@@ -162,9 +240,12 @@ class Activities(unittest.TestCase):
                 friends=" and ".join(HEROES[k] for k in longest),
             )
             self.assertLessEqual(len(body), 400)
-        for q, clue in itertools.product(QUIZ + ANIMALS, (False, True)):
+        for q, clue in itertools.product(QUIZ + ANIMALS + a.POKEMON, (False, True)):
             t = a.question(
-                a.Activity("game", rounds=(q,), clue=clue), "It was Hummingbird."
+                a.Activity(
+                    "pokemon" if q in a.POKEMON else "game", rounds=(q,), clue=clue
+                ),
+                "It was Hummingbird.",
             )
             for item in (
                 t,
@@ -178,7 +259,7 @@ class Activities(unittest.TestCase):
 
     def test_mixed_random_sessions(self):
         rng = random.Random(32)
-        for mode in ("game", "quiz", "story", "menu"):
+        for mode in ("game", "quiz", "story", "menu", "pokemon", "quizzes"):
             t = a.launch(mode)
             for _ in range(1000):
                 buttons = sorted(t.actions() - {"stop"})

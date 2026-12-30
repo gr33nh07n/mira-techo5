@@ -1,0 +1,12 @@
+{
+  "id": "cloud-club",
+  "version": "0.1.0",
+  "command": ["cloud-club"],
+  "ports": [],
+  "root": false,
+  "memory_mb": 24,
+  "drawer": false,
+  "looks": true,
+  "api": 1,
+  "capabilities": ["events", "screen", "screen.face"]
+}

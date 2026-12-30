@@ -1,5 +1,7 @@
-github.com/HuskerMinion/techo5/echod v0.0.0-20261208124555-07d1ab6d581b h1:9oJJzmlqZmMJuBel50tejFUJLlOEF/JIovTT+gQuuBk=
-github.com/HuskerMinion/techo5/echod v0.0.0-20261208124555-07d1ab6d581b/go.mod h1:xg1eMndnfJfJP6xvyvRURkMDBr5W1FGQou36SsoSFnw=
+github.com/HuskerMinion/techo5/echod v0.0.0-20261229095403-63e8f8caf0df h1:BgJyK4YuNpbxaoIygQes5AiMukD3aMdVIvQxKW8TKIg=
+github.com/HuskerMinion/techo5/echod v0.0.0-20261229095403-63e8f8caf0df/go.mod h1:AWTlK2rQujEIyxswXmtAfflVm7rvuZsztKxgvRzdPLI=
+github.com/klauspost/compress v1.17.11 h1:In6xLpyWOi1+C7tXUUWv2ot1QvBjxevKAaI6IXrJmUc=
+github.com/klauspost/compress v1.17.11/go.mod h1:pMDklpSncoRMuLFrf1W9Ss9KT+0rH90U12bZKk7uwG0=
 golang.org/x/image v0.46.0 h1:b1+oYj0Jbp6K5MDT4i4/eZpYlk3V8SJhhDKh6LBHAyQ=
 golang.org/x/image v0.46.0/go.mod h1:3B3W05VGVQyuXucLINLjXKrqISASfi4Xj+iCVkLMwew=
 golang.org/x/sys v0.48.0 h1:bbX/i/6MgT9BVLM9RT1thmxL04yeTAhbEz4SyadbXoo=

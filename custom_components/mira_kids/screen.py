@@ -94,7 +94,7 @@ def sign(key, challenge, name, args):
     return key.sign("\x00".join(fields).encode()).hex()
 
 
-async def command(hass, target, name, args):
+async def command(hass, target, name, args, *, ready=None):
     key = await hass.async_add_executor_job(_key, journal_folder(hass))
     status = await _send(hass, target, "status", {"check": "v1"})
     reply = re.fullmatch(
@@ -107,6 +107,8 @@ async def command(hass, target, name, args):
         raise HomeAssistantError("Display not paired")
     if name == "status":
         return "kids1 " + reply[1]
+    if ready and not ready():
+        return None
     return await _send(
         hass, target, name, {**args, "signature": sign(key, reply[3], name, args)}
     )

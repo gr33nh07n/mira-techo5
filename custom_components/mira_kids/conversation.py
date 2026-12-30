@@ -6,6 +6,7 @@ import secrets
 import sqlite3
 from contextlib import suppress
 from dataclasses import replace
+from datetime import UTC, datetime
 from time import monotonic
 
 from homeassistant.components import conversation, media_player
@@ -15,7 +16,7 @@ from homeassistant.helpers import chat_session, intent
 from homeassistant.helpers.event import async_track_state_change_event
 
 from . import ADDON, journal, journal_folder, screen
-from .activities import STOP_WORDS, advance, words
+from .activities import STOP_WORDS, advance, start, words
 from .cue import TurnCue
 from .narration import Narration
 
@@ -56,6 +57,7 @@ class MiraKids(conversation.ConversationEntity):
         self.session = ""
         self.caller = None
         self.expiry = None
+        self.clock_overlap = None
         self.heard = None
         self.generation = 0
         self.closed = False
@@ -121,6 +123,40 @@ class MiraKids(conversation.ConversationEntity):
     async def _tap(self, event):
         data = event.data
         action = data.get("action")
+        if data.get("addon") == "cloud-club":
+            # The clock can only start one of three local activities. It never
+            # supplies a command, a page, an answer or speech to the agent.
+            if (
+                event.context.user_id
+                or data.get("device_id") != self.target["main"]
+                or data.get("name") != "play"
+                or action not in ("story", "quiz", "game")
+                or self.lock.locked()
+            ):
+                return
+            async with self.lock:
+                heard = self.heard
+
+                def ready():
+                    return (
+                        self.heard is heard
+                        and not self.closed
+                        and not self.turn
+                        and not self.last
+                        and not self.audio.reply
+                        and self.hass.states.is_state(self.target["satellite"], "idle")
+                        and screen.pairing(self.hass, self.target["satellite"])
+                        == self.target
+                        and 0
+                        <= (datetime.now(UTC) - event.time_fired).total_seconds()
+                        < 3
+                    )
+
+                if ready() and await self._idle() and ready():
+                    await self._apply(
+                        "choose a quiz" if action == "quiz" else action, "clock", ready
+                    )
+            return
         if (
             event.context.user_id
             or data.get("device_id") != self.target["main"]
@@ -148,6 +184,7 @@ class MiraKids(conversation.ConversationEntity):
     def _reset(self):
         # Invalidate speech queued during a release, including recovery
         # after startup, where the orphaned page has no local turn token.
+        self.clock_overlap = None
         self.generation += 1
         # Allow both a choice and an immediate local release to replenish.
         if self.turn:
@@ -200,11 +237,12 @@ class MiraKids(conversation.ConversationEntity):
         self.guard_until = min(deadline, self.guard_until)
         return False
 
-    async def _apply(self, raw, source):
+    async def _apply(self, raw, source, ready=None):
         """Commit the proposed reply before display. Never retry a choice."""
         change = advance(self.last, raw, tap=source in ("tap", "timer"))
         if change is None:
             return None
+        prior_heard = self.heard
         interrupted_reply = self.audio.reply
         self.audio.stop()
         audio_generation = self.audio.generation
@@ -234,13 +272,28 @@ class MiraKids(conversation.ConversationEntity):
                     args["previous"] = previous
                 else:
                     await self.cue.begin()
+                result = "unconfirmed"
                 try:
-                    result = await screen.command(self.hass, self.target, "show", args)
+                    if ready:
+                        result = await screen.command(
+                            self.hass, self.target, "show", args, ready=ready
+                        )
+                        if result is None:
+                            self.session = ""
+                            await self.cue.restore()
+                            await self.hass.async_add_executor_job(
+                                journal.set_result, folder, row, "superseded"
+                            )
+                            return None
+                    else:
+                        result = await screen.command(
+                            self.hass, self.target, "show", args
+                        )
                 finally:
                     # A timed-out request can still have taken the screen.
                     now = monotonic()
                     self.next_page = now + PAGE_INTERVAL
-                    if not previous:
+                    if not previous and result is not None:
                         self.hold_budget_at = (
                             max(now, self.hold_budget_at) + HOLD_INTERVAL
                         )
@@ -265,8 +318,16 @@ class MiraKids(conversation.ConversationEntity):
             if change.state:
                 if self.expiry:
                     self.expiry.cancel()
+                # A physical request can begin while the Show acknowledges
+                # the first page. Bind it to this page only.
+                self.clock_overlap = (
+                    self.heard if ready and self.heard is not prior_heard else None
+                )
                 self.last, self.turn = change, token
-                if source == "tap" and self.audio.generation == audio_generation:
+                if (
+                    source in ("tap", "clock")
+                    and self.audio.generation == audio_generation
+                ):
                     self.audio.touch(change.speech, interrupted_reply)
                 self.expiry = self.hass.loop.call_later(
                     185, lambda: self.hass.async_create_task(self._expire(token))
@@ -327,7 +388,17 @@ class MiraKids(conversation.ConversationEntity):
                 and self.turn
                 and words(user.text) in STOP_WORDS
             )
-            if expected != (self.generation, self.turn) and not same_activity_stop:
+            overlap = (
+                not uid
+                and expected is self.clock_overlap
+                and expected[0] == self.generation
+                and (words(user.text) in STOP_WORDS or start(words(user.text)))
+            )
+            if (
+                expected != (self.generation, self.turn)
+                and not same_activity_stop
+                and not overlap
+            ):
                 return self._reply(
                     user, chat_log, "That screen has changed. Please look again."
                 )

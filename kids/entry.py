@@ -39,20 +39,28 @@ def entry(folder: Path, base: str):
             "drawer",
         )
     }
+    cloud = manifest["id"] == "cloud-club"
+    if cloud:
+        version["looks"] = True
+    else:
+        version["commands"] = [c["name"] for c in manifest["commands"]]
     version.update(
-        disk_mb=6,
-        requires=["api1", "screen1", "hold1", "page1"],
+        disk_mb=10,
+        requires=["api1", "screen1", "page1", "face1", "look1", "look2"]
+        if cloud
+        else ["api1", "screen1", "hold1", "page1"],
         min_techo5={"show": "v1.6.91"},
         boards=["cronos"],
-        commands=[c["name"] for c in manifest["commands"]],
         manifest=pin("addon.json"),
-        binaries={arch: pin("mira-kids-" + arch) for arch in ("arm", "arm64")},
+        binaries={arch: pin(manifest["id"] + "-" + arch) for arch in ("arm", "arm64")},
     )
     return {
         "id": manifest["id"],
-        "name": "Mira Kids",
+        "name": "Cloud Club" if cloud else "Mira Kids",
         "author": "Mira Kids contributors",
-        "summary": "Local quizzes, animal clues and stories with Home Assistant.",
+        "summary": "Local illustrated clock and touch launcher for Mira Kids."
+        if cloud
+        else "Local quizzes, animal clues and stories with Home Assistant.",
         "repo": "https://github.com/gr33nh07n/mira-techo5",
         "versions": [version],
     }
