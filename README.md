@@ -1,5 +1,7 @@
 # Mira for TECHO5
 
+For the separate local quiz, animal game and stories, see [Mira Kids](kids/README.md).
+
 A [TECHO5](https://github.com/HuskerMinion/techo5) add-on for [Mira](https://github.com/miraassist/mira),
 the voice assistant for Home Assistant. While Mira cooks with you, the kitchen's Echo Show shows the
 recipe: the current step in large letters, how far along you are, the servings and the ingredients, with

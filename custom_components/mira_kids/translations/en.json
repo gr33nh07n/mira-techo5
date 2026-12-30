@@ -1,0 +1,17 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Mira Kids to a Show",
+        "description": "Install the Mira Kids add-on first. Choose the existing conversation agent for requests outside activities. Activity transcripts stay in private Home Assistant storage until you remove them. The owner can read them with the Mira Kids review action.",
+        "data": {"satellite": "TECHO5 satellite", "fallback": "Usual conversation agent"}
+      }
+    },
+    "error": {
+      "not_connected": "Connect the ESPHome satellite with its add-on action first.",
+      "no_addon": "Check that Mira Kids is installed, running and idle.",
+      "no_agent": "Choose an available conversation agent."
+    },
+    "abort": {"single_instance_allowed": "Mira Kids is already configured.", "already_configured": "This Show is already configured."}
+  }
+}

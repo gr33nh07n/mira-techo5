@@ -1,0 +1,25 @@
+{
+  "id": "mira-kids",
+  "version": "0.1.1",
+  "command": ["mira-kids"],
+  "ports": [],
+  "root": false,
+  "memory_mb": 16,
+  "drawer": false,
+  "api": 1,
+  "capabilities": ["commands", "events", "screen", "screen.hold", "keepawake", "speak"],
+  "commands": [
+    {"name": "show", "args": {
+      "turn": {"type": "string", "required": true, "max": 32},
+      "previous": {"type": "string", "max": 32},
+      "page": {"type": "string", "required": true, "max": 1024},
+      "signature": {"type": "string", "required": true, "max": 128},
+      "say": {"type": "string", "max": 400}
+    }},
+    {"name": "finish", "args": {
+      "signature": {"type": "string", "required": true, "max": 128},
+      "turn": {"type": "string", "required": true, "max": 32}
+    }},
+    {"name": "status", "args": {"check": {"type": "string", "required": true, "max": 8}}}
+  ]
+}
