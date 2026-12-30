@@ -17,6 +17,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from . import ADDON, journal, journal_folder, screen
 from .activities import STOP_WORDS, advance, words
 from .cue import TurnCue
+from .narration import Narration
 
 # A tap can generate eight device messages. Leave room for Stop and status
 # within the firmware limit of twenty requests and two events per second.
@@ -72,6 +73,7 @@ class MiraKids(conversation.ConversationEntity):
     async def async_added_to_hass(self):
         await super().async_added_to_hass()
         self.cue = TurnCue(self)
+        self.audio = Narration(self)
         await self.recover_cue()
         self.async_on_remove(self.hass.async_add_shutdown_job(HassJob(self._shutdown)))
         self.async_on_remove(
@@ -86,17 +88,16 @@ class MiraKids(conversation.ConversationEntity):
     @callback
     def _listening(self, event):
         state = event.data["new_state"]
+        self.audio.satellite(state)
         if state and state.state == "listening":
             self.heard = (self.generation, self.turn)
-        elif not state or state.state in ("idle", "unavailable"):
-            self.heard = None
-            if (
-                state
-                and state.state == "idle"
-                and not self.turn
-                and (not self.cue.ident or self.cue.pending)
-            ):
-                self.cue.retry_now()
+        elif (
+            state
+            and state.state == "idle"
+            and not self.turn
+            and (not self.cue.ident or self.cue.pending)
+        ):
+            self.cue.retry_now()
 
     async def recover_cue(self):
         async with self.lock:
@@ -132,6 +133,11 @@ class MiraKids(conversation.ConversationEntity):
             if self.closed or not self.last or data.get("turn") != self.turn:
                 return
             if action in self.last.actions() or action in ("timeout", "release"):
+                # Drop words waiting for the microphone first. A new voice
+                # request in this same loop iteration takes priority over
+                # any command we might otherwise send to the speaker.
+                self.audio.pending = None
+                await asyncio.sleep(0)
                 await self._apply(action, "tap")
 
     async def _expire(self, turn):
@@ -153,6 +159,7 @@ class MiraKids(conversation.ConversationEntity):
         self.caller = self.last = None
 
     async def _close(self):
+        self.audio.stop()
         # A failed show may have reached the device. Forget the activity
         # only with a recovery guard, then explicitly release any held page.
         self.guard_until = monotonic() + 200
@@ -167,6 +174,7 @@ class MiraKids(conversation.ConversationEntity):
             await self._release()
 
     async def _release(self):
+        self.audio.stop()
         try:
             await self.cue.bind()
             await self.cue.restore()
@@ -197,6 +205,9 @@ class MiraKids(conversation.ConversationEntity):
         change = advance(self.last, raw, tap=source in ("tap", "timer"))
         if change is None:
             return None
+        interrupted_reply = self.audio.reply
+        self.audio.stop()
+        audio_generation = self.audio.generation
         if not self.session:
             self.session = secrets.token_hex(8)
         self.general = None
@@ -223,8 +234,6 @@ class MiraKids(conversation.ConversationEntity):
                     args["previous"] = previous
                 else:
                     await self.cue.begin()
-                if source == "tap":
-                    args["say"] = change.speech
                 try:
                     result = await screen.command(self.hass, self.target, "show", args)
                 finally:
@@ -257,6 +266,8 @@ class MiraKids(conversation.ConversationEntity):
                 if self.expiry:
                     self.expiry.cancel()
                 self.last, self.turn = change, token
+                if source == "tap" and self.audio.generation == audio_generation:
+                    self.audio.touch(change.speech, interrupted_reply)
                 self.expiry = self.hass.loop.call_later(
                     185, lambda: self.hass.async_create_task(self._expire(token))
                 )
@@ -285,9 +296,7 @@ class MiraKids(conversation.ConversationEntity):
     async def _async_handle_message(self, user_input, chat_log):
         user = user_input
         uid = user.context.user_id
-        expected = (
-            (self.generation, self.turn) if self.heard is None or uid else self.heard
-        )
+        expected = (self.generation, self.turn) if uid else self.heard
         if (
             user.satellite_id != self.target["satellite"]
             or user.device_id != self.target["device"]
@@ -297,9 +306,17 @@ class MiraKids(conversation.ConversationEntity):
             actor = await self.hass.auth.async_get_user(uid)
             if not actor or not actor.is_active or not actor.is_admin:
                 return self._reply(user, chat_log, UNAVAILABLE)
-        if uid is None:
-            self.heard = None
         async with self.lock:
+            # A physical turn must correspond to this satellite's most
+            # recent listening event. Consume the request at most once.
+            if uid is None:
+                if (
+                    expected is None
+                    or self.heard is not expected
+                    or self.audio.request != user.context.id
+                ):
+                    return self._reply(user, chat_log, UNAVAILABLE)
+                self.heard = None
             if self.closed or (self.turn and uid != self.caller):
                 return self._reply(user, chat_log, UNAVAILABLE)
             # Stop targets the whole activity, even when a tap has just changed
@@ -336,6 +353,8 @@ class MiraKids(conversation.ConversationEntity):
             if result is not None:
                 if self.turn:
                     self.caller = uid
+                    if uid is None:
+                        self.audio.voice(user.context)
                 return self._reply(user, chat_log, *result)
             return await self._ordinary(user, chat_log)
 

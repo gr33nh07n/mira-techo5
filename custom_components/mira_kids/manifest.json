@@ -3,12 +3,11 @@
   "name": "Mira Kids",
   "codeowners": [],
   "config_flow": true,
-  "dependencies": ["conversation"],
-  "after_dependencies": ["esphome"],
+  "dependencies": ["assist_pipeline", "conversation", "esphome", "media_player", "tts"],
   "documentation": "https://github.com/gr33nh07n/mira-techo5/tree/kids-local/kids",
   "integration_type": "service",
   "iot_class": "local_push",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.1.1"
+  "version": "0.1.2"
 }
