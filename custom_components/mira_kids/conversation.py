@@ -16,7 +16,7 @@ from homeassistant.helpers import chat_session, intent
 from homeassistant.helpers.event import async_track_state_change_event
 
 from . import ADDON, journal, journal_folder, screen
-from .activities import STOP_WORDS, advance, start, words
+from .activities import DECLINE_WORDS, STOP_WORDS, advance, start, words
 from .cue import TurnCue
 from .narration import Narration
 
@@ -154,7 +154,11 @@ class MiraKids(conversation.ConversationEntity):
 
                 if ready() and await self._idle() and ready():
                     await self._apply(
-                        "choose a quiz" if action == "quiz" else action, "clock", ready
+                        {"story": "story menu", "quiz": "choose a quiz"}.get(
+                            action, action
+                        ),
+                        "clock",
+                        ready,
                     )
             return
         if (
@@ -382,17 +386,19 @@ class MiraKids(conversation.ConversationEntity):
                 return self._reply(user, chat_log, UNAVAILABLE)
             # Stop targets the whole activity, even when a tap has just changed
             # the page. A previous activity or a different caller cannot stop it.
+            # A decline can accept a story detail prompt. It belongs to one page.
+            explicit_stop = words(user.text) in STOP_WORDS - DECLINE_WORDS
             same_activity_stop = (
                 expected[0] == self.generation
                 and expected[1]
                 and self.turn
-                and words(user.text) in STOP_WORDS
+                and explicit_stop
             )
             overlap = (
                 not uid
                 and expected is self.clock_overlap
                 and expected[0] == self.generation
-                and (words(user.text) in STOP_WORDS or start(words(user.text)))
+                and (explicit_stop or start(words(user.text)))
             )
             if (
                 expected != (self.generation, self.turn)

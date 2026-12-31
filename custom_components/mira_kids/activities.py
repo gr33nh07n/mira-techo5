@@ -5,7 +5,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, replace
 
-from .content import ANIMALS, HEROES, PLACES, POKEMON, QUIZ, TALES, Question
+from .content import ANIMALS, HEROES, PLACES, PLOTS, POKEMON, QUIZ, TALES, Question
 
 ROUNDS = 5
 BANKS = {"quiz": QUIZ, "game": ANIMALS, "pokemon": POKEMON}
@@ -102,6 +102,13 @@ def start(text: str) -> tuple[str, str] | None:
     text = re.sub(r"^(?:lets|let us|i want to|id like to) ", "", text)
     if text in ("mira kids", "open mira kids", "start mira kids"):
         return "menu", ""
+    if re.fullmatch(
+        r"(?:make|create|build|write) (?:me |us )?(?:a |our |my |an )?(?:own |interactive |short )*story",
+        text,
+    ):
+        return "maker", ""
+    if text == "story menu":
+        return "stories", ""
     if text in ("choose a quiz", "quiz menu", "quizzes"):
         return "quizzes", ""
     if re.fullmatch(
@@ -162,6 +169,9 @@ class Activity:
     tale: int = -1
     clue: bool = False
     reveal: str = ""
+    place: str = ""
+    lead: str = ""
+    extra: str = ""
 
 
 @dataclass(frozen=True)
@@ -210,6 +220,210 @@ def menu() -> Turn:
         (),
         body + " A quiz, Guess the Animal or a story?",
         "menu",
+    )
+
+
+IDEAS = {
+    1: (
+        "Unicorn and troll",
+        "Robot and rocket",
+        "Dragon",
+        "Fairy and elf",
+        "Cat and dog",
+        "Dinosaur",
+        "Pirate and ship",
+        "Princess and frog",
+    ),
+    2: (
+        "Castle",
+        "Forest",
+        "Space",
+        "Ocean",
+        "Jungle",
+        "Beach",
+        "Garden",
+        "School",
+        "Island",
+        "Mountain",
+    ),
+    4: tuple(k.title() for k in PLOTS),
+}
+
+
+def maker(s: Activity, *, more=False) -> Turn:
+    """Rebuild a step from the approved answers retained so far."""
+    if not s.themes:
+        step, prompt = 1, "What is the story about?"
+
+    elif not s.place:
+        step, prompt = 2, "Where is the story set?"
+
+    elif not s.lead:
+        step, prompt = 3, "Who or what is the main character?"
+        options = tuple(name.title() for name in s.themes)
+        if len(options) == 1:
+            options += ("Explorer" if s.themes[0] != "explorer" else "Fairy",)
+    else:
+        step, prompt = 4, "Is there anything else you'd like in the story?"
+    if step in IDEAS:
+        pairs = IDEAS[step]
+        offset = (pairs.index(s.choices[0]) + 2) % len(pairs) if more else 0
+        options = (*pairs[offset : offset + 2], "More ideas")
+    tips = (
+        "Say one or two ideas",
+        "Choose a place",
+        "Choose the lead",
+        "Add a detail or say no",
+    )
+    nav = (
+        ("back", "repeat", "menu") if step != 4 else ("back", "skip", "repeat", "menu")
+    )
+    examples = " or ".join(options[:2])
+    invitation = "Or say no thanks." if step == 4 else "Or tell me your idea."
+    return Turn(
+        replace(s, choices=options),
+        "Make a story",
+        f"{step} of 4 • {tips[step - 1]}",
+        prompt,
+        nav,
+        f"{prompt} Try {examples}. {invitation}",
+        "create",
+    )
+
+
+def personalised(s: Activity) -> Turn:
+    """Only catalogue keys reach this point. Keep the lead central to the plot."""
+    plot = s.extra if s.extra in PLOTS else random.choice(tuple(PLOTS))
+    version = 1 - s.tale if s.tale >= 0 else random.randrange(2)
+    title, art, template = PLOTS[plot][version]
+    cast = dict.fromkeys((s.lead, *s.themes))
+    if s.extra in HEROES and s.extra not in PLOTS:
+        cast[s.extra] = None
+    lead = {
+        "santa": "Santa",
+        "rainbow": "The walking rainbow",
+        "cake": "The talking cake",
+    }.get(s.lead, "The " + s.lead)
+    companions = [HEROES[k] for k in cast if k != s.lead]
+    friends = [HEROES[s.lead], *companions]
+    opening = (
+        ", ".join(friends[:-1]) + " and " + friends[-1] if companions else friends[0]
+    )
+    body = f"{PLACES[s.place]}, {opening} " + template.format(lead=lead)
+    return Turn(
+        replace(
+            s,
+            choices=("Another", "Change detail", "Start again"),
+            tale=version,
+            reveal=f"story{art}",
+        ),
+        title,
+        "Your story",
+        body,
+        ("back", "repeat", "menu"),
+        body,
+        "story",
+        False,
+    )
+
+
+def maker_back(s: Activity) -> Turn:
+    if s.tale >= 0:
+        return maker(replace(s, extra="", tale=-1, reveal=""))
+    if s.lead:
+        return maker(replace(s, lead=""))
+    if s.place:
+        return maker(replace(s, place=""))
+    if s.themes:
+        return maker(Activity("maker"))
+    return launch("stories")
+
+
+def maker_answer(last: Turn, text: str, index: int | None) -> Turn:
+    s = last.state
+    if s.tale >= 0:
+        if index == 0 or text in ("another", "another story", "again", "one more"):
+            return personalised(s)
+        if index == 1 or text in ("change detail", "change the ending"):
+            return maker_back(s)
+        if index == 2 or text in ("start again", "new story"):
+            return maker(Activity("maker"))
+        return replace(last, reason="retry")
+    if index is not None:
+        text = words(s.choices[index])
+    if text in ("more", "more ideas", "other ideas") and "More ideas" in s.choices:
+        return maker(s, more=True)
+    text = text.removeprefix("yes ")
+    text = re.sub(
+        r"^(?:it is|its|the story is|i want it|id like it|i want there to be|i want|id like|can it be|can you make it|make it|i would like|please add|add|can there be|can we have|could we have|there should be|there is) ",
+        "",
+        text,
+    )
+    if not s.themes:
+        keys = topic(text)
+        if keys and all(k in HEROES for k in keys):
+            return maker(replace(s, themes=keys))
+    elif not s.place:
+        place = re.sub(r"^(?:to be |be )?(?:set |takes place )?", "", text)
+        place = re.sub(r"^(?:in |at |on |under |inside )?(?:a |an |the )?", "", place)
+        place = {
+            "woods": "forest",
+            "moon": "lunar",
+            "enchanted forest": "forest",
+            "magic forest": "forest",
+            "magical forest": "forest",
+            "sea": "ocean",
+            "outer space": "space",
+            "magical land": "magic",
+        }.get(place, place)
+        if place in PLACES:
+            return maker(replace(s, place=place))
+    elif not s.lead:
+        name = re.sub(
+            r"^(?:the )?(?:main character (?:is|should be|to be)|let it be) ", "", text
+        )
+        keys = topic(name)
+        if len(keys) == 1 and keys[0] in HEROES:
+            return maker(replace(s, lead=keys[0]))
+    else:
+        detail = re.sub(
+            r"^(?:to be |be |with |to have |include )?(?:a |an |the |some )?", "", text
+        )
+        if detail in (
+            "no",
+            "no thanks",
+            "no thank you",
+            "nothing",
+            "nothing else",
+            "thats all",
+            "skip",
+            "surprise me",
+            "no more",
+            "nope",
+        ):
+            return personalised(s)
+        detail = {
+            "magical": "magic",
+            "fun": "funny",
+            "silly": "funny",
+            "make me laugh": "funny",
+            "treasure hunt": "treasure",
+            "birthday party": "birthday",
+            "party": "birthday",
+            "friends": "friendship",
+            "song": "music",
+            "singing": "music",
+        }.get(detail, detail)
+        if detail not in PLOTS:
+            detail = ALIASES.get(detail, detail)
+            if detail not in HEROES:
+                detail = detail.removesuffix("s")
+        if detail in PLOTS or detail in HEROES:
+            return personalised(replace(s, extra=detail))
+    return replace(
+        last,
+        reason="redirect",
+        speech="Try one of these instead. " + " or ".join(s.choices) + ".",
     )
 
 
@@ -298,6 +512,18 @@ def question(s: Activity, feedback="", reason="question") -> Turn:
 def launch(mode: str, context="") -> Turn:
     if mode == "menu":
         return menu()
+    if mode == "stories":
+        return Turn(
+            Activity("stories", choices=("Make a story", "Quick story")),
+            "Story time",
+            "Choose a story",
+            "Shall we make one together?",
+            ("back",),
+            "Would you like to make a story or hear a quick story?",
+            "menu",
+        )
+    if mode == "maker":
+        return maker(Activity("maker"))
     if mode == "story":
         return story(topic(context)) if context else ask_topic()
     if mode == "quizzes":
@@ -341,6 +567,7 @@ def picked(s: Activity, text: str) -> int | None:
     return None
 
 
+DECLINE_WORDS = frozenset(("no", "no thanks"))
 STOP_WORDS = frozenset(
     (
         "stop",
@@ -350,8 +577,7 @@ STOP_WORDS = frozenset(
         "exit",
         "cancel",
         "stop playing",
-        "no",
-        "no thanks",
+        *DECLINE_WORDS,
         "end",
         "stop game",
         "stop the game",
@@ -384,6 +610,8 @@ def advance(last: Turn | None, raw: str, *, tap=False) -> Turn | None:
             return ask_topic(True)
         return launch(*intent)
     s = last.state
+    if s.mode == "maker" and s.lead and s.tale < 0 and text in DECLINE_WORDS:
+        return personalised(s)
     if text in STOP_WORDS or (tap and text in ("release", "timeout")):
         return Turn(None, "", "", "", (), "Goodbye!", text if tap else "stop", False)
     if len(raw) > 350:
@@ -398,8 +626,16 @@ def advance(last: Turn | None, raw: str, *, tap=False) -> Turn | None:
         "say that again",
         "read it again",
     ):
+        if s.mode == "maker" and s.tale < 0 and last.reason == "redirect":
+            return replace(
+                last,
+                speech=last.body + " " + " or ".join(s.choices) + ".",
+                reason="repeat",
+            )
         return replace(last, reason="repeat")
     if text in ("back", "go back", "previous"):
+        if s.mode == "maker":
+            return maker_back(s)
         if s.clue:
             return question(replace(s, clue=False, reveal=""))
         return ask_topic() if s.tale >= 0 else menu()
@@ -411,10 +647,20 @@ def advance(last: Turn | None, raw: str, *, tap=False) -> Turn | None:
         )
     else:
         index = picked(s, text)
+    if s.mode == "maker":
+        if tap and index is None and text != "skip":
+            return replace(last, reason="redirect")
+        if intent and intent[0] == "story" and intent[1] and not s.themes:
+            return maker_answer(last, intent[1], None)
+        if intent and text != "another story":
+            return launch(*intent)
+        return maker_answer(last, text, index)
+    if s.mode == "stories" and index is not None:
+        return launch(("maker", "story")[index])
     if s.mode == "menu" and intent:
         return launch(*intent)
     if s.mode == "menu" and index is not None:
-        return launch(("quizzes", "game", "story")[index])
+        return launch(("quizzes", "game", "stories")[index])
     if s.mode == "quizzes" and index is not None:
         return launch(("quiz", "pokemon")[index])
     if s.mode == "story":

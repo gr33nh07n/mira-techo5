@@ -4,11 +4,15 @@ This branch adds an independent English activity agent to Home Assistant and a n
 
 ## Play
 
+Tap **Story** on the clock menu, then **Make a story** or **Quick story**. Try “a unicorn and a troll”, “in a forest”, “the troll” and “a treasure hunt”. The Show reads the same story that it displays. Use **More ideas** for other suggestions. **Back** changes the previous answer. **Another** keeps the choices and gives a different story. Mira uses only local, reviewed ideas. If it does not recognise a suggestion, it offers choices again.
+
+
 | Say | What happens |
 | --- | --- |
 | “Alexa, let's play a quiz.” | Answer five questions. Pick an answer by name, number, letter or touch. |
 | “Alexa, play a Pokémon quiz.” | Play five Who am I? riddles. Say a name or answer by number, letter or touch. |
-| “Alexa, let's play a game.” | Play five rounds of Guess the Animal. |
+| “Alexa, let's play a game.” | Play five rounds from 31 Guess the Animal riddles. |
+| “Alexa, let’s make a story.” | Choose one or two subjects, a place, a main character and an optional detail. Say “no thanks” or tap **Skip** for a surprise ending. |
 | “Alexa, tell me a story about a dragon.” | Hear a short story and read it on screen. |
 | “Alexa, tell me a story.” | Answer with one or two ideas, such as “unicorns and trolls”. You can also tap a suggestion. |
 

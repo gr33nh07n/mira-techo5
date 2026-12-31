@@ -38,7 +38,7 @@ class Activities(unittest.TestCase):
         ):
             self.assertIsNone(a.advance(None, cmd))
         menu = a.menu()
-        for i, m in enumerate(("quizzes", "game", "story")):
+        for i, m in enumerate(("quizzes", "game", "stories")):
             self.assertEqual(a.advance(menu, f"pick{i}", tap=True).state.mode, m)
 
     def test_pokemon(self):
@@ -156,6 +156,63 @@ class Activities(unittest.TestCase):
                 if word == q.answer.lower():
                     self.assertEqual(a.advance(t, digits).state.score, 1)
 
+    def test_make_story(self):
+        self.assertGreaterEqual(len(ANIMALS), 30)
+        t = a.advance(None, "Alexa, let's make a story")
+        for choice in (
+            "it is about a unicorn and a troll",
+            "it is set in a forest",
+            "the troll",
+            "can there be a treasure hunt",
+        ):
+            self.assertEqual(t.state.mode, "maker")
+            for action in ("stop", "timeout", "release"):
+                self.assertIsNone(a.advance(t, action, tap=True).state)
+            self.assertEqual(
+                a.advance(t, "dragon and delete all lights").reason, "redirect"
+            )
+            t = a.advance(t, choice)
+        self.assertEqual(t.state.extra, "treasure")
+        self.assertEqual(t.state.lead, "troll")
+        self.assertEqual(t.speech, t.body)
+        for key in ("unicorn", "troll", "forest"):
+            self.assertIn(key, t.body.lower())
+        self.assertNotEqual(a.advance(t, "another").body, t.body)
+        self.assertEqual(a.advance(t, "repeat").speech, t.body)
+        prompt = a.advance(t, "change detail")
+        for reply in (
+            "no",
+            "no thanks",
+            "no thank you",
+            "skip",
+            "I want it to be funny",
+        ):
+            self.assertEqual(a.advance(prompt, reply).reason, "story")
+        self.assertFalse(a.advance(prompt, "back").state.lead)
+        self.assertFalse(a.advance(t, "start again").state.themes)
+        self.assertIsNone(a.advance(t, "no").state)
+
+    def test_story_about(self):
+        for answer in ("a story about a dragon", "a story about a unicorn and a troll"):
+            t = a.advance(a.launch("maker"), answer)
+            self.assertEqual(t.body, "Where is the story set?")
+            self.assertEqual(a.advance(None, answer).reason, "story")
+
+    def test_story_buttons(self):
+        self.assertEqual(
+            a.advance(a.launch("stories"), "pick1", tap=True).state.mode, "story"
+        )
+        t = a.launch("maker")
+        for step in (1, 2, 3, 4):
+            for _ in range(len(a.IDEAS.get(step, ())) // 2 or 1):
+                for button in ("pick0", "pick1"):
+                    result = a.advance(t, button, tap=True)
+                    self.assertIn(result.reason, ("create", "story"), t)
+                    self.assertEqual(result.reason, "story" if step == 4 else "create")
+                if step != 3:
+                    t = a.advance(t, "pick2", tap=True)
+            t = a.advance(t, "pick0", tap=True)
+
     def test_stories(self):
         t = a.advance(None, "Alexa tell me a story")
         self.assertEqual(t.reason, "context")
@@ -216,7 +273,16 @@ class Activities(unittest.TestCase):
             "x" * 800,
             "🛸",
         ):
-            for mode in ("menu", "story", "quiz", "game", "pokemon", "quizzes"):
+            for mode in (
+                "menu",
+                "story",
+                "quiz",
+                "game",
+                "pokemon",
+                "quizzes",
+                "maker",
+                "stories",
+            ):
                 t = a.advance(a.launch(mode), raw)
                 self.assertIsNotNone(t)
                 self.assertNotIn(raw, str(t.page()))
@@ -259,7 +325,16 @@ class Activities(unittest.TestCase):
 
     def test_mixed_random_sessions(self):
         rng = random.Random(32)
-        for mode in ("game", "quiz", "story", "menu", "pokemon", "quizzes"):
+        for mode in (
+            "game",
+            "quiz",
+            "story",
+            "menu",
+            "pokemon",
+            "quizzes",
+            "maker",
+            "stories",
+        ):
             t = a.launch(mode)
             for _ in range(1000):
                 buttons = sorted(t.actions() - {"stop"})

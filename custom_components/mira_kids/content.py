@@ -222,6 +222,102 @@ ANIMALS = (
         ("Shark", "Eel"),
         "I breathe through a blowhole.",
     ),
+    Question(
+        "I stand on one leg in shallow water. My food turns my feathers pink. Who am I?",
+        "Flamingo",
+        ("Heron", "Swan"),
+        "I scoop up food with my bent beak upside down.",
+    ),
+    Question(
+        "I have warm fur and a bill like a duck, yet I lay eggs. Who am I?",
+        "Platypus",
+        ("Otter", "Beaver"),
+        "I swim in Australian rivers and have a broad, flat tail.",
+    ),
+    Question(
+        "I'm a fish that swims upright. Dads carry our eggs in a pouch. Who am I?",
+        "Seahorse",
+        ("Clownfish", "Pufferfish"),
+        "My curly tail can hold on to seagrass.",
+    ),
+    Question(
+        "I'm a lizard that can look in two directions at once. Who am I?",
+        "Chameleon",
+        ("Gecko", "Iguana"),
+        "I flick out a long, sticky tongue to catch insects.",
+    ),
+    Question(
+        "I do a waggle dance to tell my sisters where to find flowers. Who am I?",
+        "Honeybee",
+        ("Ladybird", "Dragonfly"),
+        "I make wax cells with six sides in a hive.",
+    ),
+    Question(
+        "I hover at a flower for a drink, then fly backwards. Which tiny bird am I?",
+        "Hummingbird",
+        ("Robin", "Sparrow"),
+        "My fast wing beats make a humming sound.",
+    ),
+    Question(
+        "I float on my back and can use a stone to open shells on my tummy. Who am I?",
+        "Sea otter",
+        ("Walrus", "Manatee"),
+        "I can wrap myself in kelp to stop drifting away.",
+    ),
+    Question(
+        "I'm a furry Australian digger and my droppings are shaped like cubes. Who am I?",
+        "Wombat",
+        ("Koala", "Wallaby"),
+        "My pouch faces backwards so dirt stays out when I dig.",
+    ),
+    Question(
+        "I'm a salamander that keeps feathery gills as a grown-up. Who am I?",
+        "Axolotl",
+        ("Tadpole", "Lizard"),
+        "My wild home is in the canals of Mexico City.",
+    ),
+    Question(
+        "I'm an Arctic whale famous for a spiral tusk. Who am I?",
+        "Narwhal",
+        ("Beluga", "Orca"),
+        "My tusk is really a long tooth.",
+    ),
+    Question(
+        "I'm a flightless bird from New Zealand with nostrils near the tip of my beak. Who am I?",
+        "Kiwi",
+        ("Ostrich", "Emu"),
+        "I share my name with a fuzzy brown fruit.",
+    ),
+    Question(
+        "I drum a message on a tree with my beak. Who am I?",
+        "Woodpecker",
+        ("Kingfisher", "Blackbird"),
+        "My stiff tail helps me prop myself against a tree trunk.",
+    ),
+    Question(
+        "I'm a small, sandy member of the mongoose family. I stand guard while my group digs. Who am I?",
+        "Meerkat",
+        ("Rabbit", "Prairie dog"),
+        "I have dark patches around my eyes and live in southern Africa.",
+    ),
+    Question(
+        "I'm a beetle that flashes a little light to send signals. Who am I?",
+        "Firefly",
+        ("Moth", "Cricket"),
+        "People also call me a lightning bug.",
+    ),
+    Question(
+        "I move so slowly that green algae can grow on my fur. Who am I?",
+        "Sloth",
+        ("Lemur", "Gibbon"),
+        "I hang upside down from branches with long curved claws.",
+    ),
+    Question(
+        "I'm a big cat with a spotted coat and dark lines from my eyes to my mouth. Who am I?",
+        "Cheetah",
+        ("Leopard", "Jaguar"),
+        "I'm the fastest land animal over a short distance.",
+    ),
 )
 
 # Each phrase is written as a subject, so the same tale can feature one
@@ -300,6 +396,11 @@ HEROES = {
     "truck": "a little truck",
     "plane": "a paper plane",
     "rocket": "a silver rocket",
+    "ship": "a sailing ship",
+    "map": "a talking map",
+    "book": "a flying book",
+    "teacher": "a teacher",
+    "puppet": "a wooden puppet",
     "football": "a bouncing football",
     "cake": "a talking cake",
     "banana": "a dancing banana",
@@ -317,6 +418,12 @@ HEROES = {
 }
 PLACES = {
     "space": "Among the stars in space",
+    "lunar": "On the moon",
+    "village": "In a village",
+    "city": "In a busy city",
+    "library": "In a cosy library",
+    "cave": "In a crystal cave",
+    "playground": "In the playground",
     "castle": "In a castle by the sea",
     "ocean": "Under the ocean",
     "beach": "On a sandy beach",
@@ -370,6 +477,108 @@ TALES = (
         "{setting}, {friends} met a clock that hiccupped at noon. Each hiccup made the whole town jump. They asked it to lead a skipping game. By tea time its hiccups had gone, but it still gave one little hop for luck.",
     ),
 )
+
+
+# Each optional detail has two different outcomes. Only these templates and
+# catalogue labels reach the narrator. Keep art IDs aligned with the Show.
+PLOTS = {
+    "treasure": (
+        (
+            "The tiny key",
+            3,
+            "found a key the size of a pea. {lead} tested it on a walnut. Click! Inside was a treasure map. The trail led right back to the walnut. This time it opened into a library of tiny books.",
+        ),
+        (
+            "The treasure trail",
+            6,
+            "spotted a trail of gold buttons. {lead} followed it to a treasure chest with a shivering lid. A tickle under the latch made it giggle open. Out flew a hundred golden butterflies!",
+        ),
+    ),
+    "magic": (
+        (
+            "The magic pencil",
+            5,
+            "found a magic pencil. Every line it drew came alive. {lead} drew a door, but it ran away on two little legs. A quick sketch of a welcome mat brought it straight back.",
+        ),
+        (
+            "The magic spell",
+            0,
+            "heard a magic spell coming from a pocket. {lead} whispered it backwards. Suddenly every shadow grew wings. At sunset they fluttered home, folded their wings and tucked themselves under feet.",
+        ),
+    ),
+    "funny": (
+        (
+            "The runaway joke",
+            0,
+            "heard the end of a joke. Where was the beginning? {lead} followed a trail of chuckles to a giggling hat. It sneezed out the first half and everyone laughed twice.",
+        ),
+        (
+            "A funny noise",
+            7,
+            "heard a squeak at every step. {lead} tried walking backwards. The squeak turned into a quack! A line of ducklings waddled up, ready for a dancing lesson.",
+        ),
+    ),
+    "birthday": (
+        (
+            "The birthday wish",
+            2,
+            "found a birthday cake floating just out of reach. {lead} made a wish for a longer spoon. Up grew a staircase of spoons, with a slice of cake on every step.",
+        ),
+        (
+            "The shy balloon",
+            4,
+            "met a birthday balloon too shy to join the party. {lead} tied a paper smile to its string. It bobbed in through the door and all the other balloons smiled back.",
+        ),
+    ),
+    "rainbow": (
+        (
+            "The rainbow race",
+            5,
+            "found a rainbow rolled up like a rug. {lead} gave it a push. Seven colours raced away, but violet stopped to help a snail. Everyone waited so they could cross the finish line together.",
+        ),
+        (
+            "The eighth colour",
+            5,
+            "saw a rainbow with room for one more colour. {lead} mixed a drop of sunshine with a spoonful of midnight. The new stripe sparkled even after dark.",
+        ),
+    ),
+    "friendship": (
+        (
+            "A new friend",
+            4,
+            "met a shy shadow looking for a friend. {lead} waved. The shadow waved too. Soon they were inventing a dance with enough silly steps for everyone to join in.",
+        ),
+        (
+            "The friendship boat",
+            6,
+            "found a paper boat with a note asking for a friend. {lead} folded a reply into a second boat. By teatime a whole fleet had arrived with invitations to a picnic.",
+        ),
+    ),
+    "music": (
+        (
+            "The dancing drum",
+            1,
+            "met a drum that had lost its beat. {lead} tapped twice and waited. A tiny tap came back. Soon the drum was playing a tune that made even the pebbles dance.",
+        ),
+        (
+            "A song for the stars",
+            0,
+            "heard a song missing its last note. {lead} whistled up to the sky. A star blinked and dropped a silver note. It landed in just the right place, and the song was complete.",
+        ),
+    ),
+    "adventure": (
+        (
+            "The travelling door",
+            3,
+            "set off on an adventure through a door in a leaf. {lead} found a village of beetles waiting for a bus. One whistle later, a caterpillar arrived with a seat for everyone.",
+        ),
+        (
+            "The pocket adventure",
+            6,
+            "discovered a folded-up adventure in a coat pocket. {lead} unfolded it twice. A tiny mountain popped up! At the top was a flag that said, 'Please fold me up when you finish.'",
+        ),
+    ),
+}
 
 
 # National Pokédex 1–200 in order, then four extra riddles from the brief.

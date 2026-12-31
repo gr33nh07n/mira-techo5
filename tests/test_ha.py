@@ -909,6 +909,31 @@ class Agent(unittest.IsolatedAsyncioTestCase):
     async def test_clock_during_send(self):
         await self.clock_race(3, "stop")
 
+    async def test_story_builder(self):
+        self.h.states.async_set(SAT, "idle")
+        await self.tap("story", addon="cloud-club", name="play")
+        self.assertEqual(self.agent.last.state.mode, "stories")
+        await self.tap("pick0")
+        self.assertEqual(self.agent.last.state.mode, "maker")
+        await self.tap("stop")
+
+    async def test_story_maker_voice(self):
+        self.general.reset_mock()
+        for line in (
+            "Alexa, let's make a story",
+            "unicorns and trolls",
+            "turn on the lights",
+            "a castle",
+            "the troll",
+        ):
+            self.assertTrue((await self.speak(line)).continue_conversation, line)
+        reply = await self.speak("no thanks")
+        self.assertFalse(reply.continue_conversation)
+        self.assertEqual(self.agent.last.reason, "story")
+        self.assertEqual(reply.response.speech["plain"]["speech"], self.agent.last.body)
+        await self.tap("stop")
+        self.general.assert_not_awaited()
+
     async def test_cloud_quiz_chooser(self):
         self.h.states.async_set(SAT, "idle")
         await self.tap("quiz", addon="cloud-club", name="play")
